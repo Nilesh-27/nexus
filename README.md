@@ -1,1 +1,360 @@
-# nexus
+# NEXUS — Enterprise Order & Logistics Management Platform
+
+> A backend-first engineering project for designing, building, testing, and operating a reliable order and logistics platform.
+
+![Java](https://img.shields.io/badge/Java-21-orange)
+![Spring%20Boot](https://img.shields.io/badge/Spring%20Boot-4.x-brightgreen)
+![Build](https://img.shields.io/badge/Build-Maven-blue)
+![Database](https://img.shields.io/badge/Database-PostgreSQL-316192)
+![Status](https://img.shields.io/badge/Status-In%20Development-yellow)
+
+NEXUS is a portfolio-grade backend project inspired by systems used in e-commerce, logistics, and manufacturing. It focuses on sound backend engineering: clear domain boundaries, reliable data handling, secure APIs, automated testing, observability, and repeatable deployment.
+
+The first release is a **modular monolith**. Kafka, Redis, Kubernetes, and Terraform will be introduced when real use cases justify them—not merely to increase the technology list.
+
+## Project goals
+
+- Design REST APIs with clear contracts and appropriate HTTP semantics.
+- Build maintainable Java applications using Spring Boot.
+- Model business domains and relational data.
+- Handle validation, errors, transactions, and concurrency safely.
+- Write unit, integration, and API-level tests.
+- Secure APIs using established authentication and authorization standards.
+- Package and run services consistently with containers.
+- Automate builds, tests, and deployments through CI/CD.
+- Monitor application health and investigate failures.
+- Explain architectural decisions and trade-offs.
+
+## Problem statement
+
+A growing business receives orders from multiple customers and fulfils them using one or more warehouses. The system must coordinate product information, stock availability, order processing, payment status, and shipment updates.
+
+Important business rules include:
+
+- A product SKU must be unique.
+- Product prices and quantities cannot be negative.
+- An order cannot reserve more stock than is available.
+- Invalid state transitions must be rejected.
+- Failed operations must not leave partially updated business data.
+- Repeated client requests must be handled deliberately and safely.
+
+## Planned capabilities
+
+### Initial release
+
+- Product catalogue: create, retrieve, update, and delete products.
+- Product validation: unique SKU, valid price, and non-negative quantity.
+- Consistent API error responses.
+- PostgreSQL persistence.
+- Automated tests for business rules and HTTP endpoints.
+- API documentation.
+
+### Later releases
+
+- Customer accounts and authentication.
+- Order creation and order lifecycle management.
+- Inventory reservation and release.
+- Payment workflow simulation (no real payment processing).
+- Shipment creation and tracking.
+- Asynchronous domain events.
+- Operational metrics, health checks, and structured logging.
+
+## Architecture
+
+### Initial architecture: modular monolith
+
+The first version runs as one deployable application with clear internal module boundaries.
+
+```text
+Client / API Consumer
+        |
+        | HTTP + JSON
+        v
+Spring Boot Application
+        |
+        +-- Product Module
+        |      +-- API / Controller
+        |      +-- Application Service
+        |      +-- Domain Model
+        |      +-- Persistence Adapter
+        |
+        +-- Customer Module       (planned)
+        +-- Order Module          (planned)
+        +-- Inventory Module      (planned)
+        +-- Shipment Module       (planned)
+        |
+        v
+PostgreSQL
+```
+
+Controllers handle HTTP concerns, the application/domain layer enforces business rules, and the persistence layer handles database access. Controllers should not contain business workflows or direct database logic.
+
+Redis, Kafka, Kubernetes, Terraform, and AWS will be introduced in later stages where justified by measurable requirements. Microservices are not the starting point; any extraction will need a concrete reason such as independent scaling, ownership, or deployment needs.
+
+## Technology stack
+
+| Area | Planned technology | Purpose |
+|---|---|---|
+| Language | Java 21 LTS | Primary application language |
+| Backend framework | Spring Boot 4.x | Application runtime and configuration |
+| Build | Maven Wrapper | Reproducible builds |
+| API | REST / JSON | Client-server communication |
+| Validation | Jakarta Bean Validation | Validate incoming data |
+| Database | PostgreSQL | Relational persistence |
+| Data access | Spring Data JPA | Persistence abstraction |
+| Testing | JUnit 5, Mockito | Unit and application tests |
+| Integration testing | Testcontainers | Test against real dependencies |
+| API documentation | OpenAPI | Document API contracts |
+| Version control | Git and GitHub | Source history and collaboration |
+| Containers | Docker | Consistent runtime environments |
+| CI/CD | GitHub Actions | Automated build and test workflow |
+| Caching | Redis (planned) | Caching where useful |
+| Messaging | Apache Kafka (planned) | Asynchronous event processing |
+| Orchestration | Kubernetes (planned) | Container orchestration |
+| Infrastructure as Code | Terraform (planned) | Reproducible infrastructure |
+| Cloud | AWS (planned) | Cloud deployment |
+| Observability | Actuator, Micrometer, Prometheus, Grafana (planned) | Health, metrics, and monitoring |
+
+**Version policy:** Java 21 is the selected LTS baseline. We will use a stable Spring Boot 4.x patch that supports Java 21 and verify dependency compatibility when generating/upgrading the application. Versions are pinned in the build file, not assumed from this overview.
+
+## Repository structure
+
+The structure will evolve as modules are added. The initial Product module will follow clear separation of concerns.
+
+```text
+nexus/
+├── src/
+│   ├── main/
+│   │   ├── java/com/nexus/api/
+│   │   │   ├── NexusApiApplication.java
+│   │   │   ├── common/
+│   │   │   │   ├── exception/
+│   │   │   │   └── response/
+│   │   │   └── product/
+│   │   │       ├── controller/
+│   │   │       ├── dto/
+│   │   │       ├── entity/
+│   │   │       ├── repository/
+│   │   │       └── service/
+│   │   └── resources/application.yml
+│   └── test/java/com/nexus/api/
+├── .github/workflows/
+├── .gitignore
+├── mvnw
+├── mvnw.cmd
+├── pom.xml
+└── README.md
+```
+
+Create packages when they are needed; avoid empty placeholder modules.
+
+## Getting started
+
+### Prerequisites
+
+- Java Development Kit (JDK) 21.
+- Git.
+- IntelliJ IDEA, Eclipse, or another Java IDE.
+- Maven Wrapper (included with a generated Maven project).
+- PostgreSQL will be required when database persistence is introduced.
+
+Check your tools:
+
+```bash
+java -version
+git --version
+```
+
+Once the Maven project exists, check the wrapper and its JDK:
+
+```bash
+./mvnw -version
+```
+
+On Windows, use `mvnw.cmd` instead of `./mvnw`.
+
+### Generate the initial application
+
+Use [Spring Initializr](https://start.spring.io/) with:
+
+| Setting | Value |
+|---|---|
+| Project | Maven |
+| Language | Java |
+| Spring Boot | Stable 4.x patch compatible with Java 21 |
+| Group | `com.nexus` |
+| Artifact | `nexus-api` |
+| Name | `nexus-api` |
+| Package name | `com.nexus.api` |
+| Packaging | Jar |
+| Java | 21 |
+
+Initial dependencies:
+
+- Spring Web
+- Validation
+
+Add database and testing dependencies as the corresponding sprint tasks begin. Keep dependency versions managed by Spring Boot unless a documented compatibility reason requires otherwise.
+
+### Run and build
+
+From the project root:
+
+```bash
+./mvnw spring-boot:run
+./mvnw clean verify
+```
+
+The initial health endpoint is planned at:
+
+```text
+GET http://localhost:8080/api/v1/health
+```
+
+Expected response:
+
+```json
+{
+  "application": "NEXUS",
+  "status": "RUNNING"
+}
+```
+
+The endpoint is considered implemented only after the application starts and the response has been verified locally.
+
+## API overview
+
+The first API module is the Product Catalogue.
+
+| Method | Endpoint | Purpose | Planned response |
+|---|---|---|---|
+| GET | `/api/v1/products` | List products | `200 OK` |
+| GET | `/api/v1/products/{id}` | Retrieve a product | `200 OK` |
+| POST | `/api/v1/products` | Create a product | `201 Created` |
+| PUT | `/api/v1/products/{id}` | Replace product details | `200 OK` |
+| DELETE | `/api/v1/products/{id}` | Delete a product | `204 No Content` |
+
+Example create request:
+
+```http
+POST /api/v1/products
+Content-Type: application/json
+```
+
+```json
+{
+  "name": "Wireless Mouse",
+  "sku": "NEX-MOU-001",
+  "price": 29.99,
+  "quantity": 100
+}
+```
+
+The server generates the resource identifier. The API validates the request and rejects duplicate SKUs or invalid values.
+
+Common error responses:
+
+- `400 Bad Request` — malformed or invalid request.
+- `404 Not Found` — requested resource does not exist.
+- `409 Conflict` — conflict with existing state, such as a duplicate SKU.
+- `500 Internal Server Error` — unexpected server-side failure.
+
+The final API contract and response schema will be documented as endpoints are implemented.
+
+## Development roadmap
+
+The roadmap is organized around working deliverables rather than simply completing tutorials.
+
+| Sprint | Focus | Deliverable |
+|---|---|---|
+| 01 | Java, HTTP, REST, Spring Boot fundamentals | Working Product API foundation |
+| 02 | PostgreSQL, JPA, relationships, transactions | Persistent Product Catalogue |
+| 03 | DTOs, validation, exception handling | Consistent API contracts |
+| 04 | Testing, Mockito, Testcontainers, OpenAPI | Tested and documented API |
+| 05 | Spring Security, OAuth2 / JWT | Protected API endpoints |
+| 06 | Customer and Order modules | Order lifecycle foundation |
+| 07 | Inventory and concurrency | Safe stock reservation |
+| 08 | Redis and performance | Measured caching improvements |
+| 09 | Kafka and event-driven workflows | Asynchronous order events |
+| 10 | Docker and CI/CD | Repeatable build and deployment |
+| 11 | AWS and Terraform | Reproducible cloud infrastructure |
+| 12 | Observability and Kubernetes | Operable deployment and monitoring |
+
+The roadmap may be adjusted when implementation or testing reveals a better sequence.
+
+## Engineering principles
+
+1. **Understand before abstracting:** avoid unnecessary frameworks, patterns, and dependencies.
+2. **Keep boundaries clear:** controllers handle HTTP, services enforce business workflows, and repositories handle persistence.
+3. **Validate at boundaries:** reject invalid input early, but enforce critical business invariants in the domain/application layer too.
+4. **Protect data integrity:** use database constraints and transactions where appropriate.
+5. **Test behavior:** cover success paths, invalid input, edge cases, and failure scenarios.
+6. **Design for failure:** consider retries, timeouts, duplicate requests, and partial failures as the system grows.
+7. **Secure by default:** do not commit secrets; use configuration and environment variables.
+8. **Measure before optimizing:** introduce caching and performance changes based on evidence.
+9. **Document trade-offs:** record why an architectural decision was made, not only what was selected.
+10. **Keep the project runnable:** every meaningful change should build and pass the relevant tests.
+
+## Testing strategy
+
+- **Unit tests:** test domain rules and service behavior in isolation.
+- **Web/API tests:** verify request mapping, validation, status codes, and response bodies.
+- **Repository tests:** verify persistence behavior.
+- **Integration tests:** verify components working together, using Testcontainers for dependencies where appropriate.
+- **Regression tests:** preserve fixes for previously discovered defects.
+
+A feature is not complete merely because it works once from the IDE. It should have repeatable tests.
+
+## Project status
+
+**Current stage:** Sprint 01 — Foundation.
+
+- [ ] Verify JDK, Git, and Maven Wrapper.
+- [ ] Generate the Spring Boot project.
+- [ ] Implement the health endpoint.
+- [ ] Design the Product API contract.
+- [ ] Implement Product CRUD endpoints.
+- [ ] Add PostgreSQL persistence.
+- [ ] Add validation and consistent error handling.
+- [ ] Add automated tests.
+- [ ] Document API behavior.
+
+This checklist should be updated as work is completed. Planned features are not represented as implemented features.
+
+## Contributing
+
+This is a learning project, so every change should be understandable and reviewable.
+
+1. Create a focused branch, for example `feature/product-create-api`.
+2. Make one logical change at a time.
+3. Add or update tests.
+4. Run `./mvnw clean verify`.
+5. Review the diff and remove accidental files or secrets.
+6. Open a pull request with the problem, implementation, tests, and design trade-offs.
+
+Suggested commit style:
+
+```text
+feat: add product creation endpoint
+test: cover duplicate product SKU
+fix: reject negative product quantity
+docs: document product API
+refactor: separate product business logic
+```
+
+## Learning resources
+
+- [Spring Boot Documentation](https://docs.spring.io/spring-boot/index.html)
+- [Spring Guides](https://spring.io/guides)
+- [Java Documentation](https://docs.oracle.com/en/java/)
+- [Maven Documentation](https://maven.apache.org/guides/)
+- [PostgreSQL Documentation](https://www.postgresql.org/docs/)
+- [JUnit 5 User Guide](https://junit.org/junit5/docs/current/user-guide/)
+- [Testcontainers Documentation](https://java.testcontainers.org/)
+- [OpenAPI Specification](https://spec.openapis.org/oas/latest.html)
+
+## Project philosophy
+
+> Build it. Test it. Break it. Understand it. Improve it.
+
+NEXUS is not intended to be a collection of technologies. It is intended to demonstrate the engineering judgment required to build and maintain reliable backend systems.
