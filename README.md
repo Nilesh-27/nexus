@@ -3,7 +3,7 @@
 > A backend-first engineering project for designing, building, testing, and operating a reliable order and logistics platform.
 
 ![Java](https://img.shields.io/badge/Java-21-orange)
-![Spring%20Boot](https://img.shields.io/badge/Spring%20Boot-4.x-brightgreen)
+![Spring%20Boot](https://img.shields.io/badge/Spring%20Boot-4.2.0-brightgreen)
 ![Build](https://img.shields.io/badge/Build-Maven-blue)
 ![Database](https://img.shields.io/badge/Database-PostgreSQL-316192)
 ![Status](https://img.shields.io/badge/Status-In%20Development-yellow)
@@ -96,7 +96,7 @@ Redis, Kafka, Kubernetes, Terraform, and AWS will be introduced in later stages 
 | Area | Planned technology | Purpose |
 |---|---|---|
 | Language | Java 21 LTS | Primary application language |
-| Backend framework | Spring Boot 4.x | Application runtime and configuration |
+| Backend framework | Spring Boot 4.2.0 | Application runtime and configuration |
 | Build | Maven Wrapper | Reproducible builds |
 | API | REST / JSON | Client-server communication |
 | Validation | Jakarta Bean Validation | Validate incoming data |
@@ -115,7 +115,7 @@ Redis, Kafka, Kubernetes, Terraform, and AWS will be introduced in later stages 
 | Cloud | AWS (planned) | Cloud deployment |
 | Observability | Actuator, Micrometer, Prometheus, Grafana (planned) | Health, metrics, and monitoring |
 
-**Version policy:** Java 21 is the selected LTS baseline. We will use a stable Spring Boot 4.x patch that supports Java 21 and verify dependency compatibility when generating/upgrading the application. Versions are pinned in the build file, not assumed from this overview.
+**Version policy:** Java 21 is the selected LTS baseline. We will use a stable Spring Boot 4.2.0 patch that supports Java 21 and verify dependency compatibility when generating/upgrading the application. Versions are pinned in the build file, not assumed from this overview.
 
 ## Repository structure
 
