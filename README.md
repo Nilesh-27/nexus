@@ -1,4 +1,4 @@
-# NEXUS — Enterprise Order & Logistics Management Platform
+## NEXUS — Enterprise Order & Logistics Management Platform
 
 > A backend-first engineering project for designing, building, testing, and operating a reliable order and logistics platform.
 
