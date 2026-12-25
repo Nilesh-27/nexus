@@ -1,0 +1,368 @@
+{
+  "info": {
+    "name": "NEXUS Product Catalogue",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:8080"
+    }
+  ],
+  "item": [
+    {
+      "name": "OpenAPI contract",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/v3/api-docs"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+              "pm.test(\"Response matches contract\", () => {",
+              "    const data = pm.response.json();",
+              "    pm.expect(data.info.title).to.equal('NEXUS API');",
+              "    pm.expect(data.paths['/api/v1/products'].post.responses).to.have.property('201');",
+              "    const paths = data.paths;",
+              "    const base = '/api/v1/products';",
+              "    const byId = base + '/{id}';",
+              "    for (const op of [paths[base].get, paths[byId].get, paths[byId].put, paths[byId + '/activate'].post]) {",
+              "        pm.expect(op.responses['200'].content).to.exist;",
+              "    }",
+              "    pm.expect(paths[byId].delete.responses).to.have.property('204');",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Create product",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/api/v1/products",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"name\": \"Scanner\",\n  \"unitPrice\": 12.99,\n  \"currency\": \"EUR\",\n  \"sku\": \"NX-{{$guid}}\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 201\", () => pm.response.to.have.status(201));",
+              "pm.test(\"Response matches contract\", () => {",
+              "    const data = pm.response.json();",
+              "    pm.expect(data.active).to.equal(true);",
+              "    pm.expect(pm.response.headers.get('Location')).to.equal('/api/v1/products/' + data.id);",
+              "    pm.collectionVariables.set('productId', data.id);",
+              "    pm.collectionVariables.set('sku', data.sku);",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Reject duplicate SKU",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/api/v1/products",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"name\": \"Scanner\",\n  \"unitPrice\": 12.99,\n  \"currency\": \"EUR\",\n  \"sku\": \"{{sku}}\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 409\", () => pm.response.to.have.status(409));",
+              "pm.test(\"Response matches contract\", () => {",
+              "    const data = pm.response.json();",
+              "    pm.expect(data.status).to.equal(409);",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Get product",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/api/v1/products/{{productId}}"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+              "pm.test(\"Response matches contract\", () => {",
+              "    const data = pm.response.json();",
+              "    pm.expect(data.sku).to.equal(pm.collectionVariables.get('sku'));",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "List active products",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/api/v1/products?page=0&size=5"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+              "pm.test(\"Response matches contract\", () => {",
+              "    const data = pm.response.json();",
+              "    pm.expect(data.page.size).to.equal(5);",
+              "    pm.expect(data.content.every(p => p.active)).to.equal(true);",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Update product",
+      "request": {
+        "method": "PUT",
+        "url": "{{baseUrl}}/api/v1/products/{{productId}}",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"name\": \"Reader\",\n  \"unitPrice\": 12.99,\n  \"currency\": \"EUR\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+              "pm.test(\"Response matches contract\", () => {",
+              "    const data = pm.response.json();",
+              "    pm.expect(data.name).to.equal('Reader');",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Reject negative price",
+      "request": {
+        "method": "PUT",
+        "url": "{{baseUrl}}/api/v1/products/{{productId}}",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"name\": \"Scanner\",\n  \"unitPrice\": -1,\n  \"currency\": \"EUR\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 400\", () => pm.response.to.have.status(400));",
+              "pm.test(\"Response matches contract\", () => {",
+              "    const data = pm.response.json();",
+              "    pm.expect(data.errors).to.have.property('unitPrice');",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Deactivate",
+      "request": {
+        "method": "DELETE",
+        "url": "{{baseUrl}}/api/v1/products/{{productId}}"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 204\", () => pm.response.to.have.status(204));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Check inactive status",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/api/v1/products/{{productId}}"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+              "pm.test(\"Response matches contract\", () => {",
+              "    const data = pm.response.json();",
+              "    pm.expect(data.active).to.equal(false);",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "List inactive products",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/api/v1/products?active=false"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+              "pm.test(\"Response matches contract\", () => {",
+              "    const data = pm.response.json();",
+              "    pm.expect(data.content[0].active).to.equal(false);",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Reactivate",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/api/v1/products/{{productId}}/activate"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+              "pm.test(\"Response matches contract\", () => {",
+              "    const data = pm.response.json();",
+              "    pm.expect(data.active).to.equal(true);",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Missing product",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/api/v1/products/{{$guid}}"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 404\", () => pm.response.to.have.status(404));",
+              "pm.test(\"Response matches contract\", () => {",
+              "    const data = pm.response.json();",
+              "    pm.expect(data.status).to.equal(404);",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Invalid page size",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/api/v1/products?size=101"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 400\", () => pm.response.to.have.status(400));",
+              "pm.test(\"Response matches contract\", () => {",
+              "    const data = pm.response.json();",
+              "    pm.expect(data.status).to.equal(400);",
+              "});"
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}
