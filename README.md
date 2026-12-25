@@ -198,9 +198,14 @@ Add database and testing dependencies as the corresponding sprint tasks begin. K
 
 ### Run and build
 
-From the project root:
+Run from the project root. For first-time setup, copy `.env.example` to `.env`
+and set a local PostgreSQL password. Keep an existing `.env` and use the password
+that initialized the Docker volume. Changing the file alone does not reset a database
+password. The local Spring profile reads this file automatically. Environment
+variables set in the shell or IDE take precedence.
 
 ```bash
+docker compose up -d --wait
 ./mvnw spring-boot:run
 ./mvnw clean verify
 ```
