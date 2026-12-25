@@ -198,9 +198,14 @@ Add database and testing dependencies as the corresponding sprint tasks begin. K
 
 ### Run and build
 
-From the project root:
+Run from the project root. For first-time setup, copy `.env.example` to `.env`
+and set a local PostgreSQL password. Keep an existing `.env` and use the password
+that initialized the Docker volume. Changing the file alone does not reset a database
+password. The local Spring profile reads this file automatically. Environment
+variables set in the shell or IDE take precedence.
 
 ```bash
+docker compose up -d --wait
 ./mvnw spring-boot:run
 ./mvnw clean verify
 ```
@@ -222,17 +227,39 @@ Expected response:
 
 The endpoint is considered implemented only after the application starts and the response has been verified locally.
 
+## Swagger UI and Postman
+
+With NEXUS running locally, open [Swagger UI](http://localhost:8080/swagger-ui.html)
+or download the [OpenAPI document](http://localhost:8080/v3/api-docs).
+
+Import the [Product Catalogue collection](postman/NEXUS.postman_collection.json)
+into Postman and run all requests in order. The collection defaults to
+`http://localhost:8080`. Set `baseUrl` to override it. Use a disposable database
+because each run creates a product and leaves it active after testing reactivation.
+
+To run the same checks from the command line with Newman installed, use
+
+```sh
+newman run postman/NEXUS.postman_collection.json
+```
+
 ## API overview
 
 The first API module is the Product Catalogue.
 
-| Method | Endpoint | Purpose | Planned response |
+| Method | Endpoint | Purpose | Response |
 |---|---|---|---|
 | GET | `/api/v1/products` | List products | `200 OK` |
 | GET | `/api/v1/products/{id}` | Retrieve a product | `200 OK` |
 | POST | `/api/v1/products` | Create a product | `201 Created` |
 | PUT | `/api/v1/products/{id}` | Replace product details | `200 OK` |
-| DELETE | `/api/v1/products/{id}` | Delete a product | `204 No Content` |
+| DELETE | `/api/v1/products/{id}` | Deactivate a product | `204 No Content` |
+| POST | `/api/v1/products/{id}/activate` | Restore a product | `200 OK` |
+
+The list defaults to `?active=true&page=0&size=20`. Use `active=false` for inactive products.
+Pages start at zero and accept 1–100 products, sorted by name and then ID.
+The response contains `content` and a `page` object with `number`, `size`, `totalElements` and `totalPages`.
+Inactive products remain available by ID and retain their unique SKU.
 
 Example create request:
 
@@ -245,12 +272,15 @@ Content-Type: application/json
 {
   "name": "Wireless Mouse",
   "sku": "NEX-MOU-001",
-  "price": 29.99,
-  "quantity": 100
+  "unitPrice": 29.99,
+  "currency": "EUR"
 }
 ```
 
-The server generates the resource identifier. The API validates the request and rejects duplicate SKUs or invalid values.
+POST returns the product and its URL in the Location header. SKU uniqueness is case-insensitive.
+PUT uses the same fields except SKU, which is immutable. Both requests accept an optional
+description. Omitting it on PUT clears the previous description. Prices must be non-negative
+with at most 15 integer and 4 fractional digits. Currency requires three uppercase letters.
 
 Common error responses:
 
@@ -259,7 +289,7 @@ Common error responses:
 - `409 Conflict` — conflict with existing state, such as a duplicate SKU.
 - `500 Internal Server Error` — unexpected server-side failure.
 
-The final API contract and response schema will be documented as endpoints are implemented.
+Errors use `application/problem+json`. Body validation failures include an `errors` object keyed by field name.
 
 ## Development roadmap
 
@@ -312,8 +342,8 @@ A feature is not complete merely because it works once from the IDE. It should h
 - [ ] Verify JDK, Git, and Maven Wrapper.
 - [ ] Generate the Spring Boot project.
 - [ ] Implement the health endpoint.
-- [ ] Design the Product API contract.
-- [ ] Implement Product CRUD endpoints.
+- [x] Design the Product API contract.
+- [x] Implement Product CRUD endpoints.
 - [ ] Add PostgreSQL persistence.
 - [ ] Add validation and consistent error handling.
 - [ ] Add automated tests.
