@@ -1,5 +1,7 @@
 package com.nexus.api.common.exception;
 
+import com.nexus.api.inventory.InventoryNotFoundException;
+import com.nexus.api.inventory.StockConflictException;
 import com.nexus.api.product.service.DuplicateSkuException;
 import com.nexus.api.product.service.ProductNotFoundException;
 import jakarta.validation.ConstraintViolationException;
@@ -36,13 +38,13 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
         return ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, "Request validation failed.");
     }
 
-    @ExceptionHandler(ProductNotFoundException.class)
-    ProblemDetail notFound(ProductNotFoundException ex) {
+    @ExceptionHandler({ProductNotFoundException.class, InventoryNotFoundException.class})
+    ProblemDetail notFound(RuntimeException ex) {
         return ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, ex.getMessage());
     }
 
-    @ExceptionHandler(DuplicateSkuException.class)
-    ProblemDetail duplicate(DuplicateSkuException ex) {
+    @ExceptionHandler({DuplicateSkuException.class, StockConflictException.class})
+    ProblemDetail conflict(RuntimeException ex) {
         return ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, ex.getMessage());
     }
 
