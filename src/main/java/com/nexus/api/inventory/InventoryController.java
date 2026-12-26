@@ -22,8 +22,9 @@ public class InventoryController {
 
     @PostMapping("/receive")
     @Operation(summary = "Receive stock, creating the warehouse balance on first receipt")
-    public InventoryResponse receive(@Valid @RequestBody StockRequest request) {
-        return service.receive(request);
+    public InventoryResponse receive(@RequestHeader("Idempotency-Key") UUID key,
+                                     @Valid @RequestBody StockRequest request) {
+        return service.receive(key, request);
     }
 
     @GetMapping("/availability")
@@ -38,15 +39,25 @@ public class InventoryController {
         return service.balancesForProduct(productId);
     }
 
+    @GetMapping("/products/{productId}/total-available")
+    @Operation(summary = "Sum available units across all warehouses for a product")
+    public long totalAvailableStock(@PathVariable UUID productId) {
+        return service.totalAvailableStock(productId);
+    }
+
     @PostMapping("/reserve")
-    @Operation(summary = "Reserve available units")
-    public InventoryResponse reserve(@Valid @RequestBody StockRequest request) {
-        return service.reserve(request);
+    @Operation(summary = "Reserve available units",
+            description = "Use one UUID per reservation. Identical retries return the original balance. "
+                    + "Reusing a key with different reservation details returns 409.")
+    public InventoryResponse reserve(@RequestHeader("Idempotency-Key") UUID key,
+                                     @Valid @RequestBody StockRequest request) {
+        return service.reserve(key, request);
     }
 
     @PostMapping("/release")
     @Operation(summary = "Return reserved units to available stock")
-    public InventoryResponse release(@Valid @RequestBody StockRequest request) {
-        return service.release(request);
+    public InventoryResponse release(@RequestHeader("Idempotency-Key") UUID key,
+                                     @Valid @RequestBody StockRequest request) {
+        return service.release(key, request);
     }
 }

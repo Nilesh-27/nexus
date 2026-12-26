@@ -291,6 +291,76 @@ Common error responses:
 
 Errors use `application/problem+json`. Body validation failures include an `errors` object keyed by field name.
 
+## Inventory idempotency
+
+All three inventory POST endpoints (`/receive`, `/reserve`, `/release` under
+`/api/v1/inventory`) require an `Idempotency-Key` header.
+Send a fresh UUID for each intentional operation. Reuse it for retries of that
+same request, including after a timeout. Replace the sample product ID with one
+that has stock in the warehouse.
+
+```http
+POST /api/v1/inventory/reserve
+Content-Type: application/json
+Idempotency-Key: 550e8400-e29b-41d4-a716-446655440000
+
+{"productId":"123e4567-e89b-12d3-a456-426614174000","warehouseCode":"BER","quantity":5}
+```
+
+A successful retry returns the original 200 balance, even if stock has since changed.
+Warehouse codes ignore case and surrounding whitespace. Changing operation, product, warehouse
+or quantity with the same successful key returns 409. A missing or malformed key
+returns 400. Failed operations roll back the key. Keys are shared across all three endpoints.
+
+Retry protection lasts seven days (168 hours) from the original transaction.
+Retries do not extend it. After expiry the original response may still be replayed
+until cleanup deletes the receipt. After deletion the same key can change stock
+again. Verify older operations before resubmitting them.
+
+By default, the UTC cleanup job removes up to 1,000 completed, expired receipts
+per minute. Set `inventory.receipts.cleanup-batch-size` to change the limit per run.
+It leaves inventory balances unchanged. Set `inventory.receipts.cleanup-cron`
+to a six-field Spring cron expression or `-` to pause deletion. V6 gives
+pre-existing receipts a full retention window starting at migration time.
+
+## Monitor inventory cleanup locally
+
+Start or restart NEXUS with the updated dependencies and run the monitoring stack
+from the repository root using Docker Desktop.
+
+```sh
+docker compose -f monitoring/compose.yaml up -d --build
+```
+
+Open [Grafana](http://127.0.0.1:3000/d/nexus-cleanup) for the read-only dashboard
+and [Prometheus alerts](http://127.0.0.1:9090/alerts) for rule states. The first
+scheduled run can take one minute, plus up to 15 seconds for the scrape.
+The local stack uses Docker Desktop's `host.docker.internal` and binds published ports
+to loopback. Keep this anonymous viewer configuration local.
+
+Actuator runs on 127.0.0.1:9091. Inspect [health](http://127.0.0.1:9091/actuator/health),
+[metrics](http://127.0.0.1:9091/actuator/metrics) or the
+[Prometheus feed](http://127.0.0.1:9091/actuator/prometheus).
+Successful batches log deleted rows, configured limit and elapsed milliseconds at INFO.
+Failures log the consecutive failure count and exception at ERROR. An empty successful
+batch resets the failure streak. Counters reset on application restart.
+
+| Alert | Trigger | First check |
+|---|---|---|
+| NexusUnavailable | Scrapes fail for one minute | App process and management port |
+| CleanupFailing | Two or more consecutive failures | Cleanup exception and database connectivity |
+| CleanupStalled | Healthy scrape but no success in roughly five minutes | Cron configuration and scheduler thread |
+
+These thresholds assume the default one-minute schedule. Adjust `monitoring/alerts.yml`
+when changing or disabling it. Alerts are visible locally. No external notifications
+are configured. The Prometheus image build runs the alert tests. To rerun them and
+stop the monitoring services, use
+
+```sh
+docker compose -f monitoring/compose.yaml exec -w /etc/prometheus prometheus promtool test rules alerts.test.yml
+docker compose -f monitoring/compose.yaml down
+```
+
 ## Development roadmap
 
 The roadmap is organized around working deliverables rather than simply completing tutorials.

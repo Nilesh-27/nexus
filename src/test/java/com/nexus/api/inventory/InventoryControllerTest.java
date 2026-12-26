@@ -36,9 +36,80 @@ class InventoryControllerTest {
     }
 
     private ResultActions change(String operation, long quantity) throws Exception {
-        return mvc.perform(post(BASE + operation).contentType(APPLICATION_JSON).content("""
+        return change(operation, UUID.randomUUID(), quantity);
+    }
+
+    private ResultActions reserve(UUID key, long quantity) throws Exception {
+        return change("reserve", key, quantity);
+    }
+
+    private ResultActions change(String operation, UUID key, long quantity) throws Exception {
+        return mvc.perform(post(BASE + operation).header("Idempotency-Key", key.toString())
+                .contentType(APPLICATION_JSON).content("""
                 {"productId":"%s","warehouseCode":" ber ","quantity":%d}
                 """.formatted(id, quantity)));
+    }
+
+    @Test
+    void receivingOneShipmentTwiceAddsOnlyOneHundredUnits() throws Exception {
+        UUID key = UUID.randomUUID();
+        change("receive", key, 100).andExpect(status().isOk());
+        change("receive", key, 100).andExpect(status().isOk()).andExpect(jsonPath("$.onHand").value(100));
+        availability("BER").andExpect(jsonPath("$.onHand").value(100));
+        change("receive", UUID.randomUUID(), 100).andExpect(jsonPath("$.onHand").value(200));
+        change("receive", key, 100).andExpect(jsonPath("$.onHand").value(100));
+        availability("BER").andExpect(jsonPath("$.onHand").value(200));
+    }
+
+    @Test
+    void replayingAReleaseDoesNotReleaseMoreUnits() throws Exception {
+        change("receive", 100).andExpect(status().isOk());
+        change("reserve", 30).andExpect(status().isOk());
+        UUID key = UUID.randomUUID();
+        change("release", key, 20).andExpect(jsonPath("$.reserved").value(10));
+        change("release", key, 20).andExpect(status().isOk()).andExpect(jsonPath("$.reserved").value(10));
+        availability("BER").andExpect(jsonPath("$.available").value(90));
+    }
+
+    @Test
+    void changingOperationConflictsEvenWithIdenticalPayload() throws Exception {
+        UUID key = UUID.randomUUID();
+        change("receive", key, 100).andExpect(status().isOk());
+        change("reserve", key, 100).andExpect(status().isConflict());
+        availability("BER").andExpect(jsonPath("$.reserved").value(0));
+    }
+
+    @Test
+    void replaysOriginalResponseEvenAfterAnotherReservation() throws Exception {
+        change("receive", 20).andExpect(status().isOk());
+        UUID key = UUID.randomUUID();
+        String original = reserve(key, 5).andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        reserve(UUID.randomUUID(), 5).andExpect(jsonPath("$.reserved").value(10));
+        reserve(key, 5).andExpect(status().isOk()).andExpect(content().string(original));
+        availability("BER").andExpect(jsonPath("$.reserved").value(10));
+    }
+
+    @Test
+    void rejectsChangingFiveToTenForTheSameKey() throws Exception {
+        change("receive", 20).andExpect(status().isOk());
+        UUID key = UUID.randomUUID();
+        reserve(key, 5).andExpect(status().isOk());
+        reserve(key, 10).andExpect(status().isConflict())
+                .andExpect(jsonPath("$.detail").value("Idempotency key already used for a different inventory request"));
+        availability("BER").andExpect(jsonPath("$.reserved").value(5));
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"receive", "reserve", "release"})
+    void requiresUuidKey(String operation) throws Exception {
+        String body = """
+                {"productId":"%s","warehouseCode":"BER","quantity":1}
+                """.formatted(id);
+        mvc.perform(post(BASE + operation).contentType(APPLICATION_JSON).content(body))
+                .andExpect(status().isBadRequest());
+        mvc.perform(post(BASE + operation).header("Idempotency-Key", "invalid")
+                .contentType(APPLICATION_JSON).content(body)).andExpect(status().isBadRequest());
     }
 
     private ResultActions availability(String warehouse) throws Exception {
@@ -48,7 +119,7 @@ class InventoryControllerTest {
 
     @Test
     void listsOnlyTheRequestedProductsWarehousesInCodeOrder() throws Exception {
-        mvc.perform(post(BASE + "receive").contentType(APPLICATION_JSON).content("""
+        mvc.perform(post(BASE + "receive").header("Idempotency-Key", UUID.randomUUID().toString()).contentType(APPLICATION_JSON).content("""
                 {"productId":"%s","warehouseCode":"MUC","quantity":20}
                 """.formatted(id))).andExpect(status().isOk());
         change("receive", 10).andExpect(status().isOk());
@@ -74,6 +145,43 @@ class InventoryControllerTest {
                 .andExpect(status().isOk()).andExpect(content().json("[]"));
         mvc.perform(get(BASE + "products/{productId}", UUID.randomUUID()))
                 .andExpect(status().isNotFound());
+    }
+
+    private ResultActions total(UUID productId) throws Exception {
+        return mvc.perform(get(BASE + "products/{productId}/total-available", productId));
+    }
+
+    @Test
+    void sumsOnlyAvailableUnitsForTheRequestedProduct() throws Exception {
+        change("receive", 10).andExpect(status().isOk());
+        change("reserve", 3).andExpect(status().isOk());
+        Inventory munich = new Inventory(id, "MUC");
+        munich.receive(20);
+        entityManager.persist(munich);
+        Product other = products.saveAndFlush(new Product(UUID.randomUUID().toString(),
+                "Printer", null, BigDecimal.ONE, "EUR"));
+        Inventory unrelated = new Inventory(other.getId(), "BER");
+        unrelated.receive(100);
+        entityManager.persist(unrelated);
+        entityManager.flush();
+        entityManager.clear();
+
+        total(id).andExpect(status().isOk()).andExpect(content().string("27"));
+    }
+
+    @Test
+    void returnsZeroForNoBalancesAndNotFoundForUnknownProduct() throws Exception {
+        total(id).andExpect(status().isOk()).andExpect(content().string("0"));
+        total(UUID.randomUUID()).andExpect(status().isNotFound());
+    }
+
+    @Test
+    void rejectsOverflowInsteadOfReturningNegativeStock() throws Exception {
+        change("receive", Long.MAX_VALUE).andExpect(status().isOk());
+        Inventory extra = new Inventory(id, "MUC");
+        extra.receive(1);
+        entityManager.persist(extra);
+        total(id).andExpect(status().isConflict());
     }
 
     @Test
@@ -109,7 +217,7 @@ class InventoryControllerTest {
 
     @Test
     void validatesRequestFields() throws Exception {
-        mvc.perform(post(BASE + "receive").contentType(APPLICATION_JSON).content("""
+        mvc.perform(post(BASE + "receive").header("Idempotency-Key", UUID.randomUUID().toString()).contentType(APPLICATION_JSON).content("""
                 {"warehouseCode":" ","quantity":0}
                 """)).andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.errors.productId").exists())

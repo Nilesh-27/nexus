@@ -1,0 +1,20 @@
+groups:
+  - name: inventory
+    rules:
+      - alert: NexusUnavailable
+        expr: up{job="nexus"} == 0
+        for: 1m
+        annotations:
+          summary: NEXUS metrics have been unreachable for one minute
+      - alert: CleanupFailing
+        expr: inventory_receipts_cleanup_consecutive_failures{job="nexus"} >= 2
+        annotations:
+          summary: At least two consecutive receipt cleanup runs failed
+      - alert: CleanupStalled
+        expr: |
+          (up{job="nexus"} == 1)
+          unless on(job, instance)
+          (inventory_receipts_cleanup_last_success_seconds{job="nexus"} > time() - 60)
+        for: 4m
+        annotations:
+          summary: No recent successful inventory cleanup. Check the scheduler and database.
