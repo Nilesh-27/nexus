@@ -1,0 +1,37 @@
+rule_files:
+  - alerts.yml
+evaluation_interval: 15s
+tests:
+  - interval: 15s
+    input_series:
+      - series: 'up{job="nexus",instance="local"}'
+        values: '1x24 0x6'
+      - series: 'inventory_receipts_cleanup_last_success_seconds{job="nexus",instance="local"}'
+        values: '60x30'
+      - series: 'inventory_receipts_cleanup_consecutive_failures{job="nexus",instance="local"}'
+        values: '0 1 2 0x27'
+    alert_rule_test:
+      - eval_time: 30s
+        alertname: CleanupFailing
+        exp_alerts:
+          - exp_labels: {job: nexus, instance: local}
+            exp_annotations:
+              summary: At least two consecutive receipt cleanup runs failed
+      - eval_time: 1m
+        alertname: CleanupFailing
+        exp_alerts: []
+      - eval_time: 5m
+        alertname: CleanupStalled
+        exp_alerts: []
+      - eval_time: 6m
+        alertname: CleanupStalled
+        exp_alerts:
+          - exp_labels: {job: nexus, instance: local}
+            exp_annotations:
+              summary: No recent successful inventory cleanup. Check the scheduler and database.
+      - eval_time: 7m15s
+        alertname: NexusUnavailable
+        exp_alerts:
+          - exp_labels: {job: nexus, instance: local}
+            exp_annotations:
+              summary: NEXUS metrics have been unreachable for one minute
