@@ -10,7 +10,7 @@
 
 NEXUS is a portfolio-grade backend project inspired by systems used in e-commerce, logistics, and manufacturing. It focuses on sound backend engineering: clear domain boundaries, reliable data handling, secure APIs, automated testing, observability, and repeatable deployment.
 
-The first release is a **modular monolith**. Kafka, Redis, Kubernetes, and Terraform will be introduced when real use cases justify them—not merely to increase the technology list.
+The first release is a **modular monolith**. Kafka, Redis, Kubernetes, and Terraform will be introduced when real use cases justify them—not merely to increase the technology lists.
 
 ## Project goals
 
