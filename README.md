@@ -227,20 +227,64 @@ Expected response:
 
 The endpoint is considered implemented only after the application starts and the response has been verified locally.
 
+## JWT authentication and permissions
+
+For **AWS Cognito**, follow the [user pool and Swagger login guide](infra/README.md).
+The Cognito profile uses app client IDs and Cognito groups. The generic issuer
+settings below apply when the Cognito profile is off.
+
+NEXUS verifies OAuth2 bearer access tokens. Sign-in and token issuance belong to
+your identity provider. Set `SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_ISSUERURI`
+to its trusted HTTPS issuer before startup. The issuer must support discovery or
+you can also configure `SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_JWKSETURI`.
+Keep the issuer configured for issuer validation. Until configured, protected
+endpoints deny access. Health and Swagger remain public. The separate Actuator
+listener is bound to loopback.
+
+Use HTTPS and `Authorization: Bearer <access-token>`. Configure the provider to
+include an expiration, a stable subject, audience `nexus-api`, and an array of
+uppercase role names in the top-level `roles` claim, for example
+`"roles": ["CUSTOMER"]`. Only trusted administrators should assign these claims.
+
+| Role | Access in addition to browsing products |
+|---|---|
+| ADMIN | Product writes and dead letter inspection and recovery |
+| WAREHOUSE_MANAGER | Inventory reads and writes |
+| CUSTOMER | Place orders and read own orders |
+| SUPPORT_AGENT | Read any order by ID, excluding customer email |
+
+Roles are additive. The legacy `nexus.admin` scope only grants dead letter access.
+No access token or an invalid token on a protected GET returns 401. A valid token
+with insufficient permissions returns 403.
+
+Checkout requires a verified email in the token (`email` and boolean
+`email_verified: true`). Send the following body to `POST /api/v1/orders`
+with an existing product and sufficient stock.
+
+```json
+{"items":[{"productId":"123e4567-e89b-12d3-a456-426614174000","warehouseCode":"BER","quantity":2}]}
+```
+
+A successful checkout returns 201 and a Location header for `GET /api/v1/orders/{id}`.
+Each submission creates a separate order. Avoid automatic checkout retries.
+Customer ownership uses the pair of issuer and subject. Another customer's order
+returns 404. Pre-V11 orders have no verified owner and are visible only to support.
+
 ## Swagger UI and Postman
 
 With NEXUS running locally, open [Swagger UI](http://localhost:8080/swagger-ui.html)
 or download the [OpenAPI document](http://localhost:8080/v3/api-docs).
 
 Import the [Product Catalogue collection](postman/NEXUS.postman_collection.json)
-into Postman and run all requests in order. The collection defaults to
+into Postman. Set the private environment variable `accessToken` to an ADMIN
+token without the Bearer prefix, then run all requests in order. The collection defaults to
 `http://localhost:8080`. Set `baseUrl` to override it. Use a disposable database
 because each run creates a product and leaves it active after testing reactivation.
 
 To run the same checks from the command line with Newman installed, use
 
 ```sh
-newman run postman/NEXUS.postman_collection.json
+newman run postman/NEXUS.postman_collection.json -e /path/to/private-environment.json
 ```
 
 ## API overview
@@ -458,3 +502,25 @@ refactor: separate product business logic
 > Build it. Test it. Break it. Understand it. Improve it.
 
 NEXUS is not intended to be a collection of technologies. It is intended to demonstrate the engineering judgment required to build and maintain reliable backend systems.
+
+## Recover failed order confirmations
+
+After five failures, the worker sets `failed_at` and stops polling that outbox row.
+The admin API is locked by default. Configure a trusted HTTPS issuer using
+`SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_ISSUERURI`. Issue the `nexus.admin` scope
+only to authorized operators. Tokens must target the `nexus-api` audience and
+identify the operator in `sub`. Use HTTPS and send `Authorization: Bearer <token>`.
+
+1. Call `GET /api/v1/admin/dead-letters?page=0` for up to 50 failed orders, oldest
+   first. The response omits recipient addresses and raw SMTP errors.
+2. Resolve the cause and check the provider's delivery history. Copy the exact
+   `failedAt` timestamp from the response.
+3. Call `POST /api/v1/admin/dead-letters/{orderId}/retry` with JSON like
+   `{"failedAt":"2026-12-31T12:00:00.123456Z","acceptDuplicateRisk":false}`.
+   A 202 queues a new cycle of up to five attempts. A 409 means the row is no
+   longer eligible, the timestamp is stale, or acknowledgement is required.
+4. Check `confirmation_recovery_audit` for the operator and original failure.
+   The worker reuses the order's provider key. For rows created at least 24 hours
+   ago, verify delivery before explicitly setting `acceptDuplicateRisk` to true.
+   The age check uses row creation as a conservative estimate. Provider support
+   varies and delivery is not guaranteed exactly once.
