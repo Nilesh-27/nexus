@@ -1,0 +1,87 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: NEXUS development user pool and public OAuth client
+Parameters:
+  DomainPrefix:
+    Type: String
+    AllowedPattern: '[a-z0-9][a-z0-9-]{1,60}[a-z0-9]'
+  CallbackUrl:
+    Type: String
+    Default: http://localhost:8080/swagger-ui/oauth2-redirect.html
+    AllowedPattern: '(http://localhost:[0-9]+|https://[^/]+)/[^#]*'
+Resources:
+  Pool:
+    Type: AWS::Cognito::UserPool
+    Properties:
+      UserPoolName: !Sub '${AWS::StackName}-users'
+      UserPoolTier: LITE
+      UserPoolTags:
+        Project: nexus-dev-auth
+      UsernameAttributes: [email]
+      UsernameConfiguration:
+        CaseSensitive: false
+      AutoVerifiedAttributes: [email]
+      UserAttributeUpdateSettings:
+        AttributesRequireVerificationBeforeUpdate: [email]
+      MfaConfiguration: OPTIONAL
+      EnabledMfas: [SOFTWARE_TOKEN_MFA]
+      AccountRecoverySetting:
+        RecoveryMechanisms:
+          - Name: verified_email
+            Priority: 1
+      Policies:
+        PasswordPolicy:
+          MinimumLength: 12
+          RequireUppercase: true
+          RequireLowercase: true
+          RequireNumbers: true
+          RequireSymbols: true
+  Domain:
+    Type: AWS::Cognito::UserPoolDomain
+    Properties:
+      Domain: !Ref DomainPrefix
+      UserPoolId: !Ref Pool
+      ManagedLoginVersion: 1
+  Client:
+    Type: AWS::Cognito::UserPoolClient
+    Properties:
+      ClientName: nexus-swagger
+      UserPoolId: !Ref Pool
+      GenerateSecret: false
+      AllowedOAuthFlowsUserPoolClient: true
+      AllowedOAuthFlows: [code]
+      AllowedOAuthScopes: [openid, email]
+      SupportedIdentityProviders: [COGNITO]
+      CallbackURLs: [!Ref CallbackUrl]
+      ReadAttributes: [email, email_verified]
+      WriteAttributes: [email]
+      PreventUserExistenceErrors: ENABLED
+      EnableTokenRevocation: true
+      ExplicitAuthFlows: [ALLOW_USER_SRP_AUTH]
+      AccessTokenValidity: 15
+      IdTokenValidity: 15
+      RefreshTokenValidity: 1
+      TokenValidityUnits:
+        AccessToken: minutes
+        IdToken: minutes
+        RefreshToken: hours
+  Admin:
+    Type: AWS::Cognito::UserPoolGroup
+    Properties: {UserPoolId: !Ref Pool, GroupName: ADMIN}
+  Warehouse:
+    Type: AWS::Cognito::UserPoolGroup
+    Properties: {UserPoolId: !Ref Pool, GroupName: WAREHOUSE_MANAGER}
+  Customer:
+    Type: AWS::Cognito::UserPoolGroup
+    Properties: {UserPoolId: !Ref Pool, GroupName: CUSTOMER}
+  Support:
+    Type: AWS::Cognito::UserPoolGroup
+    Properties: {UserPoolId: !Ref Pool, GroupName: SUPPORT_AGENT}
+Outputs:
+  Region:
+    Value: !Ref AWS::Region
+  PoolId:
+    Value: !Ref Pool
+  ClientId:
+    Value: !Ref Client
+  DomainPrefix:
+    Value: !Ref DomainPrefix

@@ -8,7 +8,6 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
-import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -22,9 +21,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @SpringBootTest
 @AutoConfigureMockMvc
 @Transactional
-class InventoryControllerTest {
+class InventoryControllerTest extends com.nexus.api.security.SignedTokenTest {
     private static final String BASE = "/api/v1/inventory/";
-    @Autowired MockMvc mvc;
+
     @Autowired ProductRepository products;
     @Autowired EntityManager entityManager;
     private UUID id;
@@ -44,7 +43,7 @@ class InventoryControllerTest {
     }
 
     private ResultActions change(String operation, UUID key, long quantity) throws Exception {
-        return mvc.perform(post(BASE + operation).header("Idempotency-Key", key.toString())
+        return performAs("WAREHOUSE_MANAGER", post(BASE + operation).header("Idempotency-Key", key.toString())
                 .contentType(APPLICATION_JSON).content("""
                 {"productId":"%s","warehouseCode":" ber ","quantity":%d}
                 """.formatted(id, quantity)));
@@ -106,20 +105,20 @@ class InventoryControllerTest {
         String body = """
                 {"productId":"%s","warehouseCode":"BER","quantity":1}
                 """.formatted(id);
-        mvc.perform(post(BASE + operation).contentType(APPLICATION_JSON).content(body))
+        performAs("WAREHOUSE_MANAGER", post(BASE + operation).contentType(APPLICATION_JSON).content(body))
                 .andExpect(status().isBadRequest());
-        mvc.perform(post(BASE + operation).header("Idempotency-Key", "invalid")
+        performAs("WAREHOUSE_MANAGER", post(BASE + operation).header("Idempotency-Key", "invalid")
                 .contentType(APPLICATION_JSON).content(body)).andExpect(status().isBadRequest());
     }
 
     private ResultActions availability(String warehouse) throws Exception {
-        return mvc.perform(get(BASE + "availability").param("productId", id.toString())
+        return performAs("WAREHOUSE_MANAGER", get(BASE + "availability").param("productId", id.toString())
                 .param("warehouseCode", warehouse));
     }
 
     @Test
     void listsOnlyTheRequestedProductsWarehousesInCodeOrder() throws Exception {
-        mvc.perform(post(BASE + "receive").header("Idempotency-Key", UUID.randomUUID().toString()).contentType(APPLICATION_JSON).content("""
+        performAs("WAREHOUSE_MANAGER", post(BASE + "receive").header("Idempotency-Key", UUID.randomUUID().toString()).contentType(APPLICATION_JSON).content("""
                 {"productId":"%s","warehouseCode":"MUC","quantity":20}
                 """.formatted(id))).andExpect(status().isOk());
         change("receive", 10).andExpect(status().isOk());
@@ -130,7 +129,7 @@ class InventoryControllerTest {
         entityManager.flush();
         entityManager.clear();
 
-        mvc.perform(get(BASE + "products/{productId}", id))
+        performAs("WAREHOUSE_MANAGER", get(BASE + "products/{productId}", id))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.length()").value(2))
                 .andExpect(jsonPath("$[0].warehouseCode").value("BER"))
@@ -141,14 +140,14 @@ class InventoryControllerTest {
 
     @Test
     void distinguishesNoStockFromUnknownProduct() throws Exception {
-        mvc.perform(get(BASE + "products/{productId}", id))
+        performAs("WAREHOUSE_MANAGER", get(BASE + "products/{productId}", id))
                 .andExpect(status().isOk()).andExpect(content().json("[]"));
-        mvc.perform(get(BASE + "products/{productId}", UUID.randomUUID()))
+        performAs("WAREHOUSE_MANAGER", get(BASE + "products/{productId}", UUID.randomUUID()))
                 .andExpect(status().isNotFound());
     }
 
     private ResultActions total(UUID productId) throws Exception {
-        return mvc.perform(get(BASE + "products/{productId}/total-available", productId));
+        return performAs("WAREHOUSE_MANAGER", get(BASE + "products/{productId}/total-available", productId));
     }
 
     @Test
@@ -217,7 +216,7 @@ class InventoryControllerTest {
 
     @Test
     void validatesRequestFields() throws Exception {
-        mvc.perform(post(BASE + "receive").header("Idempotency-Key", UUID.randomUUID().toString()).contentType(APPLICATION_JSON).content("""
+        performAs("WAREHOUSE_MANAGER", post(BASE + "receive").header("Idempotency-Key", UUID.randomUUID().toString()).contentType(APPLICATION_JSON).content("""
                 {"warehouseCode":" ","quantity":0}
                 """)).andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.errors.productId").exists())
